@@ -1,1 +1,92 @@
-[]
+[
+  {
+    "id": "6b1f0ad1d7f6133a236357d2254b62ef",
+    "title": "This book provides the comprehensive engineering science behind the large language models(LLMs). The core motive of the book that scaling is no longer just engineering task; it is a fundamental part of AI Research.",
+    "summary": "This book provides the comprehensive engineering science behind the large language models(LLMs). The core motive of the book that scaling is no longer just engineering task; it is a fundamental part of AI Research.",
+    "date": "2026-02-04",
+    "updated": "2026-02-04",
+    "url": "/gist/this-book-provides-the-comprehensive-engineering-scienc-6b1f0ad1/",
+    "html_url": "https://gist.github.com/ajeetkbhardwaj/6b1f0ad1d7f6133a236357d2254b62ef",
+    "topics": [
+      "artificial-intelligence"
+    ],
+    "tags": [],
+    "collections": [],
+    "filenames": [
+      "scale-book-reading-notebook.md"
+    ],
+    "featured": false,
+    "files_count": 1,
+    "revision_hash": "666c5934082a757fbdf2562ae6b8b8b807d6e0c7c87a39d17259ad1081ba9508",
+    "revision_path": "_history/6b1f0ad1d7f6133a236357d2254b62ef/666c5934082a757fbdf2562ae6b8b8b807d6e0c7c87a39d17259ad1081ba9508.json",
+    "public": true
+  },
+  {
+    "id": "9c31a0290fde681082a101be4e8a03b1",
+    "title": "Importent Online Places",
+    "summary": "Importent Online Places",
+    "date": "2025-07-26",
+    "updated": "2025-08-05",
+    "url": "/gist/importent-online-places-9c31a029/",
+    "html_url": "https://gist.github.com/ajeetkbhardwaj/9c31a0290fde681082a101be4e8a03b1",
+    "topics": [
+      "research"
+    ],
+    "tags": [],
+    "collections": [],
+    "filenames": [
+      "Online-Course-Page.md",
+      "online-shops.md"
+    ],
+    "featured": false,
+    "files_count": 2,
+    "revision_hash": "d3b6cb2dc652c8d99559badd81ee9bf2410b8ae50dd81f2632ed2afeefec5a26",
+    "revision_path": "_history/9c31a0290fde681082a101be4e8a03b1/d3b6cb2dc652c8d99559badd81ee9bf2410b8ae50dd81f2632ed2afeefec5a26.json",
+    "public": true
+  },
+  {
+    "id": "8b032fe2edc7f64b6a4d2a4295241622",
+    "title": "Recent advances in the field  of AI and Data",
+    "summary": "Recent advances in the field  of AI and Data",
+    "date": "2025-07-09",
+    "updated": "2025-09-19",
+    "url": "/gist/recent-advances-in-the-field-of-ai-and-data-8b032fe2/",
+    "html_url": "https://gist.github.com/ajeetkbhardwaj/8b032fe2edc7f64b6a4d2a4295241622",
+    "topics": [
+      "artificial-intelligence"
+    ],
+    "tags": [],
+    "collections": [],
+    "filenames": [
+      "ai-for-data-research-papers.md"
+    ],
+    "featured": false,
+    "files_count": 1,
+    "revision_hash": "260850224a11373d6bc97e3fef8952e7079e47c09d2687f2b1f97597dbef371e",
+    "revision_path": "_history/8b032fe2edc7f64b6a4d2a4295241622/260850224a11373d6bc97e3fef8952e7079e47c09d2687f2b1f97597dbef371e.json",
+    "public": true
+  },
+  {
+    "id": "f0591d78a865e6fcf20a58ddd984d389",
+    "title": "Ajeet Kumar Profile",
+    "summary": "Ajeet Kumar Profile",
+    "date": "2025-02-16",
+    "updated": "2025-07-16",
+    "url": "/gist/ajeet-kumar-profile-f0591d78/",
+    "html_url": "https://gist.github.com/ajeetkbhardwaj/f0591d78a865e6fcf20a58ddd984d389",
+    "topics": [
+      "research"
+    ],
+    "tags": [],
+    "collections": [],
+    "filenames": [
+      "academics.md",
+      "README.md"
+    ],
+    "featured": false,
+    "files_count": 2,
+    "revision_hash": "8f79f16bbad4d6df37fa53092fa97b6aab06cbfe70045ea155c91275bebbd7fb",
+    "revision_path": "_history/f0591d78a865e6fcf20a58ddd984d389/8f79f16bbad4d6df37fa53092fa97b6aab06cbfe70045ea155c91275bebbd7fb.json",
+    "public": true
+  }
+]

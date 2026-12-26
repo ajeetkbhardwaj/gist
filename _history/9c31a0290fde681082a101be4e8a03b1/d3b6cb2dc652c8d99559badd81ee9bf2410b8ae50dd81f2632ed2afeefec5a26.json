@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "gist_id": "9c31a0290fde681082a101be4e8a03b1",
+  "revision_hash": "d3b6cb2dc652c8d99559badd81ee9bf2410b8ae50dd81f2632ed2afeefec5a26",
+  "created_at": "2025-07-26T04:44:13Z",
+  "updated_at": "2025-08-05T14:54:32Z",
+  "description": "Importent Online Places",
+  "html_url": "https://gist.github.com/ajeetkbhardwaj/9c31a0290fde681082a101be4e8a03b1",
+  "files": {
+    "Online-Course-Page.md": {
+      "filename": "Online-Course-Page.md",
+      "sha256": "a0b957d787bdcb0a9047f22e3a18eacf06c2421942be3de4526370c06557ca21",
+      "size": 505,
+      "language": "Markdown",
+      "is_image": false,
+      "asset_path": null,
+      "content": "1. [Intro to Parallel Computing by Prudue University](https://www.cs.purdue.edu/homes/ayg/book/Slides/)\n2. [Cloud Computing by Abhilash Jindal IITD](https://abhilash-jindal.com/teaching/2024-1-col-733/)\n3. [Papers and Notes on Distributed Systems](https://github.com/jeffrey-xiao/papers/tree/master)\n4. [Distributed Systems Paper Read Notes](https://github.com/codenet/public-notes/tree/main)\n5. 5.[Algorithm - Analysis and Prooving it's Correctedness](https://course.ccs.neu.edu/cs5002f18-seattle/lects/)"
+    },
+    "online-shops.md": {
+      "filename": "online-shops.md",
+      "sha256": "4c592efbb2a386cd62e1d638ad32052cead30016d1e3556ea0105ea05fff2e98",
+      "size": 140,
+      "language": "Markdown",
+      "is_image": false,
+      "asset_path": null,
+      "content": "1. [Url to Markdown Convert](https://urltomarkdown.com/)\n2. [Download GitHub Subdirectory as ZipFile](https://download-directory.github.io/)"
+    }
+  }
+}

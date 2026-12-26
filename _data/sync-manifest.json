@@ -1,7 +1,140 @@
 {
   "schema_version": 2,
   "username": "ajeetkbhardwaj",
-  "synced_at": null,
-  "public_gists": 0,
-  "records": []
+  "synced_at": "2026-12-26T04:34:25.525178+00:00",
+  "public_gists": 4,
+  "records": [
+    {
+      "id": "6b1f0ad1d7f6133a236357d2254b62ef",
+      "slug": "this-book-provides-the-comprehensive-engineering-scienc-6b1f0ad1",
+      "url": "/gist/this-book-provides-the-comprehensive-engineering-scienc-6b1f0ad1/",
+      "updated_at": "2026-02-04T03:14:43Z",
+      "revision": {
+        "hash": "666c5934082a757fbdf2562ae6b8b8b807d6e0c7c87a39d17259ad1081ba9508",
+        "path": "_history/6b1f0ad1d7f6133a236357d2254b62ef/666c5934082a757fbdf2562ae6b8b8b807d6e0c7c87a39d17259ad1081ba9508.json",
+        "updated_at": "2026-02-04T03:14:43Z"
+      },
+      "file_hashes": {
+        "scale-book-reading-notebook.md": "21c2f1e60a0bb33c9e3e209d671cd150bd5c8f74463db5e91a594e85f8d05659"
+      },
+      "files": [
+        {
+          "filename": "scale-book-reading-notebook.md",
+          "anchor": "file-1-scale-book-reading-notebook-md",
+          "language": "Markdown",
+          "size": 5171,
+          "sha256": "21c2f1e60a0bb33c9e3e209d671cd150bd5c8f74463db5e91a594e85f8d05659",
+          "is_image": false,
+          "is_markdown": true,
+          "raw_url": "https://gist.githubusercontent.com/ajeetkbhardwaj/6b1f0ad1d7f6133a236357d2254b62ef/raw/d33f58072139b6b3158b637ba1dc62de31814942/scale-book-reading-notebook.md",
+          "asset_url": null
+        }
+      ]
+    },
+    {
+      "id": "9c31a0290fde681082a101be4e8a03b1",
+      "slug": "importent-online-places-9c31a029",
+      "url": "/gist/importent-online-places-9c31a029/",
+      "updated_at": "2025-08-05T14:54:32Z",
+      "revision": {
+        "hash": "d3b6cb2dc652c8d99559badd81ee9bf2410b8ae50dd81f2632ed2afeefec5a26",
+        "path": "_history/9c31a0290fde681082a101be4e8a03b1/d3b6cb2dc652c8d99559badd81ee9bf2410b8ae50dd81f2632ed2afeefec5a26.json",
+        "updated_at": "2025-08-05T14:54:32Z"
+      },
+      "file_hashes": {
+        "Online-Course-Page.md": "a0b957d787bdcb0a9047f22e3a18eacf06c2421942be3de4526370c06557ca21",
+        "online-shops.md": "4c592efbb2a386cd62e1d638ad32052cead30016d1e3556ea0105ea05fff2e98"
+      },
+      "files": [
+        {
+          "filename": "Online-Course-Page.md",
+          "anchor": "file-1-online-course-page-md",
+          "language": "Markdown",
+          "size": 505,
+          "sha256": "a0b957d787bdcb0a9047f22e3a18eacf06c2421942be3de4526370c06557ca21",
+          "is_image": false,
+          "is_markdown": true,
+          "raw_url": "https://gist.githubusercontent.com/ajeetkbhardwaj/9c31a0290fde681082a101be4e8a03b1/raw/6015c3c162897a28d8f9aef256119eecaee58af3/Online-Course-Page.md",
+          "asset_url": null
+        },
+        {
+          "filename": "online-shops.md",
+          "anchor": "file-2-online-shops-md",
+          "language": "Markdown",
+          "size": 140,
+          "sha256": "4c592efbb2a386cd62e1d638ad32052cead30016d1e3556ea0105ea05fff2e98",
+          "is_image": false,
+          "is_markdown": true,
+          "raw_url": "https://gist.githubusercontent.com/ajeetkbhardwaj/9c31a0290fde681082a101be4e8a03b1/raw/54b69d82920ec01301e11122d2872927fb1ef60a/online-shops.md",
+          "asset_url": null
+        }
+      ]
+    },
+    {
+      "id": "8b032fe2edc7f64b6a4d2a4295241622",
+      "slug": "recent-advances-in-the-field-of-ai-and-data-8b032fe2",
+      "url": "/gist/recent-advances-in-the-field-of-ai-and-data-8b032fe2/",
+      "updated_at": "2025-09-19T09:14:53Z",
+      "revision": {
+        "hash": "260850224a11373d6bc97e3fef8952e7079e47c09d2687f2b1f97597dbef371e",
+        "path": "_history/8b032fe2edc7f64b6a4d2a4295241622/260850224a11373d6bc97e3fef8952e7079e47c09d2687f2b1f97597dbef371e.json",
+        "updated_at": "2025-09-19T09:14:53Z"
+      },
+      "file_hashes": {
+        "ai-for-data-research-papers.md": "988d11adb0585df00c5ed36ff48408651ca712923c67b025af85852414276778"
+      },
+      "files": [
+        {
+          "filename": "ai-for-data-research-papers.md",
+          "anchor": "file-1-ai-for-data-research-papers-md",
+          "language": "Markdown",
+          "size": 216,
+          "sha256": "988d11adb0585df00c5ed36ff48408651ca712923c67b025af85852414276778",
+          "is_image": false,
+          "is_markdown": true,
+          "raw_url": "https://gist.githubusercontent.com/ajeetkbhardwaj/8b032fe2edc7f64b6a4d2a4295241622/raw/bc0f82ce2287d66e7f26680b9ef3fdfdb9c82472/ai-for-data-research-papers.md",
+          "asset_url": null
+        }
+      ]
+    },
+    {
+      "id": "f0591d78a865e6fcf20a58ddd984d389",
+      "slug": "ajeet-kumar-profile-f0591d78",
+      "url": "/gist/ajeet-kumar-profile-f0591d78/",
+      "updated_at": "2025-07-16T05:50:54Z",
+      "revision": {
+        "hash": "8f79f16bbad4d6df37fa53092fa97b6aab06cbfe70045ea155c91275bebbd7fb",
+        "path": "_history/f0591d78a865e6fcf20a58ddd984d389/8f79f16bbad4d6df37fa53092fa97b6aab06cbfe70045ea155c91275bebbd7fb.json",
+        "updated_at": "2025-07-16T05:50:54Z"
+      },
+      "file_hashes": {
+        "academics.md": "ed61692fb1511867b1e38dbd0628c2ac533cb41bdf932e4dd01647c18e3380c6",
+        "README.md": "c9ae9c8687550080886ad7fc6d72d30743f3807b2ed88b838573ce1b25ffc1e6"
+      },
+      "files": [
+        {
+          "filename": "academics.md",
+          "anchor": "file-1-academics-md",
+          "language": "Markdown",
+          "size": 114,
+          "sha256": "ed61692fb1511867b1e38dbd0628c2ac533cb41bdf932e4dd01647c18e3380c6",
+          "is_image": false,
+          "is_markdown": true,
+          "raw_url": "https://gist.githubusercontent.com/ajeetkbhardwaj/f0591d78a865e6fcf20a58ddd984d389/raw/103d68543396d457f049a999bac84daf3c439162/academics.md",
+          "asset_url": null
+        },
+        {
+          "filename": "README.md",
+          "anchor": "file-2-readme-md",
+          "language": "Markdown",
+          "size": 354,
+          "sha256": "c9ae9c8687550080886ad7fc6d72d30743f3807b2ed88b838573ce1b25ffc1e6",
+          "is_image": false,
+          "is_markdown": true,
+          "raw_url": "https://gist.githubusercontent.com/ajeetkbhardwaj/f0591d78a865e6fcf20a58ddd984d389/raw/6b732528fcabd471c8d7037f329a093ad861183e/README.md",
+          "asset_url": null
+        }
+      ]
+    }
+  ]
 }

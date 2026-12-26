@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "gist_id": "f0591d78a865e6fcf20a58ddd984d389",
+  "revision_hash": "8f79f16bbad4d6df37fa53092fa97b6aab06cbfe70045ea155c91275bebbd7fb",
+  "created_at": "2025-02-16T13:17:02Z",
+  "updated_at": "2025-07-16T05:50:54Z",
+  "description": "Ajeet Kumar Profile",
+  "html_url": "https://gist.github.com/ajeetkbhardwaj/f0591d78a865e6fcf20a58ddd984d389",
+  "files": {
+    "academics.md": {
+      "filename": "academics.md",
+      "sha256": "ed61692fb1511867b1e38dbd0628c2ac533cb41bdf932e4dd01647c18e3380c6",
+      "size": 114,
+      "language": "Markdown",
+      "is_image": false,
+      "asset_path": null,
+      "content": "# Academic Evolutionary Transformation\n\n## References \n1. https://timdettmers.com/2018/11/26/phd-applications/\n2. "
+    },
+    "README.md": {
+      "filename": "README.md",
+      "sha256": "c9ae9c8687550080886ad7fc6d72d30743f3807b2ed88b838573ce1b25ffc1e6",
+      "size": 354,
+      "language": "Markdown",
+      "is_image": false,
+      "asset_path": null,
+      "content": "# Modeling Complex Systems - Making data usefull to understand and mimic the complex systems\n\n\n\n## Import Discussion Portal\n1. [Hugging Face - Discussion](https://discuss.huggingface.co/latest)\n2. []\n\n\n\n## Agentic Tools, Functions and Workflow - Repositories to keep track latest\n1. [list of ai agents](https://github.com/jim-schwoebel/awesome_ai_agents)"
+    }
+  }
+}

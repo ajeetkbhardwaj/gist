@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "gist_id": "8b032fe2edc7f64b6a4d2a4295241622",
+  "revision_hash": "260850224a11373d6bc97e3fef8952e7079e47c09d2687f2b1f97597dbef371e",
+  "created_at": "2025-07-09T07:25:45Z",
+  "updated_at": "2025-09-19T09:14:53Z",
+  "description": "Recent advances in the field  of AI and Data",
+  "html_url": "https://gist.github.com/ajeetkbhardwaj/8b032fe2edc7f64b6a4d2a4295241622",
+  "files": {
+    "ai-for-data-research-papers.md": {
+      "filename": "ai-for-data-research-papers.md",
+      "sha256": "988d11adb0585df00c5ed36ff48408651ca712923c67b025af85852414276778",
+      "size": 216,
+      "language": "Markdown",
+      "is_image": false,
+      "asset_path": null,
+      "content": "![NPTEL DOMAIN SCHOLARS_repaired](https://gist.github.com/user-attachments/assets/e1ec6741-7955-4cef-9b79-2e1a66ed12ca)\n![qri-pde](https://gist.github.com/user-attachments/assets/8ba79051-ff2c-4434-a739-0936dc225f96)"
+    }
+  }
+}
