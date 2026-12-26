@@ -81,13 +81,13 @@ python scripts/validate_archive.py
 python scripts/sync_gists.py --username ajeetkbhardwaj --check
 ```
 
-`GITHUB_TOKEN` is optional for local runs but recommended for API rate limits:
+`GIST_TOKEN` is optional but recommended to avoid anonymous API rate limits. Use a personal access token (classic token with no scopes, or a fine-grained token with public read access); do **not** use GitHub Actions' built-in `GITHUB_TOKEN`, because the Gists API rejects installation tokens with `403 Resource not accessible by integration`:
 
 ```bash
-GITHUB_TOKEN=YOUR_TOKEN python scripts/sync_gists.py --username ajeetkbhardwaj
+GIST_TOKEN=YOUR_PERSONAL_ACCESS_TOKEN python scripts/sync_gists.py --username ajeetkbhardwaj
 ```
 
-Never commit a token. The token only needs read access to public resources.
+In GitHub Actions, add the same token as a repository secret named `GIST_TOKEN` (Settings → Secrets and variables → Actions). If the secret is absent, the workflow falls back to anonymous public API access. Never commit a token.
 
 Useful commands:
 
@@ -149,7 +149,7 @@ Images are downloaded to `assets/gists/<gist-id>/` and relative Markdown image r
 
 1. Push the project to the `main` branch of `ajeetkbhardwaj/gist`.
 2. In GitHub repository Settings → Pages, choose **GitHub Actions** as the build/deployment source.
-3. Ensure Actions are allowed to write repository contents and deploy Pages. The workflow uses the repository `GITHUB_TOKEN`.
+3. Ensure Actions are allowed to write repository contents and deploy Pages. The workflow uses the repository `GITHUB_TOKEN` for git operations, but the Gists API requires a separate `GIST_TOKEN` repository secret (optional, recommended for rate limits; anonymous public access is used if it is absent).
 4. Run **Actions → Sync and deploy Gist Archive → Run workflow** for the first full sync.
 5. Inspect the Actions run and the deployed URL.
 

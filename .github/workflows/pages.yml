@@ -45,7 +45,7 @@ jobs:
 
       - name: Synchronise and verify all public Gists
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
         run: python scripts/sync_gists.py --username ajeetkbhardwaj
 
       - name: Validate generated archive
@@ -53,7 +53,7 @@ jobs:
 
       - name: Verify generated index against GitHub
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
         run: python scripts/sync_gists.py --username ajeetkbhardwaj --check
 
       - name: Commit generated archive and revision snapshots

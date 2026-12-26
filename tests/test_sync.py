@@ -96,6 +96,30 @@ def test_raw_url_must_be_safe_https_github_host():
         sync.get_file_bytes("notes.md", {"content": None, "raw_url": None, "filename": "notes.md"})
 
 
+def test_forbidden_gists_api_error_is_actionable(monkeypatch):
+    class FakeResponse:
+        status_code = 403
+        reason = "Forbidden"
+        url = "https://api.github.com/users/ajeetkbhardwaj/gists"
+        headers = {}
+        text = ""
+
+        def json(self):
+            return {"message": "Resource not accessible by integration"}
+
+    class FakeSession:
+        def get(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(sync, "SESSION", FakeSession())
+    with pytest.raises(RuntimeError) as excinfo:
+        sync.request("https://api.github.com/users/ajeetkbhardwaj/gists")
+    message = str(excinfo.value)
+    assert "Resource not accessible by integration" in message
+    assert "GIST_TOKEN" in message
+    assert "GITHUB_TOKEN" in message
+
+
 def test_fetch_full_gist_verifies_public_status_and_inventory(monkeypatch):
     gist = make_gist(GID_A, {"notes.md": file_info(GID_A, "notes.md")})
     monkeypatch.setattr(sync, "request", lambda url, **kwargs: gist)

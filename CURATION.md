@@ -44,13 +44,13 @@ python scripts/validate_archive.py
 python scripts/sync_gists.py --username ajeetkbhardwaj --check
 ```
 
-`GITHUB_TOKEN` is optional locally but recommended to avoid low anonymous API rate limits:
+`GIST_TOKEN` is optional locally but recommended to avoid low anonymous API rate limits. Use a personal access token (not the GitHub Actions built-in `GITHUB_TOKEN`, which the Gists API rejects):
 
 ```bash
-GITHUB_TOKEN=YOUR_TOKEN python scripts/sync_gists.py --username ajeetkbhardwaj
+GIST_TOKEN=YOUR_PERSONAL_ACCESS_TOKEN python scripts/sync_gists.py --username ajeetkbhardwaj
 ```
 
-Never commit a token. The GitHub Actions workflow runs validation, tests, synchronisation, generated-archive validation and a consistency check before building and deploying the site.
+In GitHub Actions, store that personal access token as a repository secret named `GIST_TOKEN`. Without it, the workflow uses anonymous public API access. Never commit a token. The GitHub Actions workflow runs validation, tests, synchronisation, generated-archive validation and a consistency check before building and deploying the site.
 
 ## Revision and deletion policy
 

@@ -55,8 +55,35 @@ SESSION.headers.update({
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "gist-archive-sync/2.0",
 })
-if os.getenv("GITHUB_TOKEN"):
-    SESSION.headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+# The Gists API rejects GitHub Actions' built-in GITHUB_TOKEN installation token
+# ("Resource not accessible by integration"). Use an optional personal access
+# token via GIST_TOKEN for authenticated rate limits, otherwise run anonymously.
+GIST_TOKEN = (os.getenv("GIST_TOKEN") or "").strip()
+if GIST_TOKEN:
+    SESSION.headers["Authorization"] = f"Bearer {GIST_TOKEN}"
+
+
+def response_error(response: Any) -> str:
+    message = ""
+    try:
+        payload = response.json()
+        if isinstance(payload, dict):
+            message = str(payload.get("message") or "").strip()
+    except Exception:
+        message = str(getattr(response, "text", "") or "").strip()[:300]
+    reason = getattr(response, "reason", "") or ""
+    url = getattr(response, "url", "") or ""
+    detail = f"GitHub API request failed ({response.status_code} {reason}) for {url}".strip()
+    if message:
+        detail += f": {message}"
+    if response.status_code == 403 and "Resource not accessible by integration" in message:
+        detail += (
+            ". GitHub Actions' GITHUB_TOKEN cannot access the Gists API; "
+            "configure a personal access token in the GIST_TOKEN secret or rely on anonymous access."
+        )
+    elif response.status_code in (401, 403) and "Bad credentials" in message:
+        detail += ". Check that the GIST_TOKEN secret contains a valid token."
+    return detail
 
 
 def request(url: str, *, params: dict | None = None, binary: bool = False) -> Any:
@@ -77,16 +104,17 @@ def request(url: str, *, params: dict | None = None, binary: bool = False) -> An
             or response.status_code == 429
         ):
             if attempt == 5:
-                response.raise_for_status()
+                raise RuntimeError(response_error(response))
             reset = int(response.headers.get("X-RateLimit-Reset", time.time() + 60))
             time.sleep(max(1, min(reset - int(time.time()) + 2, 180)))
             continue
         if response.status_code in (500, 502, 503, 504):
             if attempt == 5:
-                response.raise_for_status()
+                raise RuntimeError(response_error(response))
             time.sleep(min(2 ** attempt, 30))
             continue
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise RuntimeError(response_error(response))
         if binary:
             return response.content
         content_type = response.headers.get("content-type", "")
