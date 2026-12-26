@@ -2,7 +2,8 @@
 
 A static, searchable publication and research archive for public GitHub Gists.
 
-**Site:** https://ajeetkbhardwaj.github.io/gist/  
+
+**Site:** https://ajeetkbhardwaj.github.io/gist/
 **Source repository:** https://github.com/ajeetkbhardwaj/gist
 
 ## Design principles
@@ -16,11 +17,11 @@ A static, searchable publication and research archive for public GitHub Gists.
 
 ## Architecture: three layers
 
-| Layer | Owned by | Files |
-| --- | --- | --- |
-| Source | GitHub | Public Gists, files and raw revisions |
+| Layer       | Owned by             | Files                                                                                               |
+| ----------- | -------------------- | --------------------------------------------------------------------------------------------------- |
+| Source      | GitHub               | Public Gists, files and raw revisions                                                               |
 | Publication | Sync script + Jekyll | `_gists/`, `assets/gists/`, `_data/gists.json`, `_data/sync-manifest.json`, `search.json` |
-| Editorial | Human curation | `_data/overrides.yml`, `_data/topics.yml`, `_data/collections.yml` |
+| Editorial   | Human curation       | `_data/overrides.yml`, `_data/topics.yml`, `_data/collections.yml`                            |
 
 This separation prevents automatic synchronisation from overwriting editorial decisions.
 
