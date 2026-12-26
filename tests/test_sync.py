@@ -187,6 +187,7 @@ def test_render_files_multi_file_assets_and_safe_code_fence(monkeypatch):
     result = sync.render_files(gid, files, "/gist")
     body = result["body"]
     assert body.count('<section class="gist-file"') == 3
+    assert body.count('markdown="1"') == 3
     assert 'id="file-1-app-py"' in body
     assert 'id="file-2-figure-png"' in body
     assert 'id="file-3-notes-md"' in body

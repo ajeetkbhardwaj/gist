@@ -144,7 +144,7 @@ Snapshots are deterministic and never overwritten: the same content revision reu
 
 ## Images and files
 
-Images are downloaded to `assets/gists/<gist-id>/` and relative Markdown image references (`./figure.png`, `figure.png`, URL-encoded names, reference definitions, HTML `<img>` tags and same-revision raw URLs) are rewritten to local paths. This makes the published archive resilient to upstream raw-image URL changes. Non-Markdown text files become syntax-highlighted code blocks; Markdown files are rendered independently under their own file headings. `_config.yml` enables `parse_block_html` so Markdown inside generated file sections is rendered correctly.
+Images are downloaded to `assets/gists/<gist-id>/` and relative Markdown image references (`./figure.png`, `figure.png`, URL-encoded names, reference definitions, HTML `<img>` tags and same-revision raw URLs) are rewritten to local paths. This makes the published archive resilient to upstream raw-image URL changes. Non-Markdown text files become syntax-highlighted code blocks; Markdown files are rendered independently under their own file headings. Generated file wrappers use the per-element `markdown="1"` attribute so Markdown inside them renders correctly without enabling global `parse_block_html`, which would otherwise turn indented HTML in the homepage/archive/topics/collections templates into code blocks.
 
 ## Publishing
 
