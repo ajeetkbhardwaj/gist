@@ -1,0 +1,9 @@
+- slug: local-ai-systems
+  name: Local AI Systems
+  description: Local-first models, retrieval, agents and AI infrastructure.
+- slug: mathematics-and-computing
+  name: Mathematics and Computing
+  description: Mathematical foundations and their computational implementations.
+- slug: programming-notes
+  name: Programming Notes
+  description: Reusable code, implementation patterns and programming references.

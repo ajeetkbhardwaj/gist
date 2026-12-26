@@ -1,0 +1,999 @@
+What needs improving
+The existing architecture is sound: Python synchronisation, Jekyll, GitHub Actions and GitHub Pages. The main weakness is that the original synchroniser flattens all files in a Gist into one Markdown document.
+
+Here is the upgrade specification I established after inspecting the source.
+Area	Improvement
+Gist verification	Fetch each Gist individually and verify its public status and complete file inventory.
+Failure handling	Never publish a partial inventory or delete existing entries after a failed sync.
+Multiple Markdown files	Render each Markdown file independently, with file navigation and anchors.
+Images	Download images into local assets and rewrite relative Markdown image references.
+Code files	Preserve syntax highlighting and safe code fences.
+Revision history	Compute SHA-256 hashes and preserve immutable snapshots when content changes.
+Metadata	Curate titles, summaries, topics, tags and collections through overrides.yml.
+Validation	Validate metadata, IDs, collections, topics and generated indexes before publishing.
+Search	Index titles, summaries, topics, tags and filenames.
+Deployment	Test, validate, synchronise, build and deploy in a controlled workflow.
+Observability	Maintain a sync manifest containing timestamps, file hashes and revision information.
+Proposed upgraded project structure
+gist/
+├── _config.yml
+├── _data/
+│   ├── gists.json
+│   ├── overrides.yml
+│   ├── topics.yml
+│   ├── collections.yml
+│   └── sync-manifest.json
+│
+├── _gists/                  # Generated current publications
+├── _history/                # Immutable revision snapshots
+│   └── <gist-id>/
+│       └── <revision>.json
+│
+├── assets/
+│   ├── css/
+│   ├── js/
+│   └── gists/
+│       └── <gist-id>/       # Locally stored images
+│
+├── scripts/
+│   ├── sync_gists.py
+│   ├── validate_archive.py
+│   └── ...
+│
+├── tests/
+│   └── test_sync.py
+│
+├── archive/
+├── topics/
+├── collections/
+├── status.md
+├── CURATION.md
+├── feed.xml
+└── .github/
+    └── workflows/
+        └── pages.yml
+
+
+One important architectural decision
+I recommend keeping three separate layers:
+1. Source layer: GitHub Gists. Original content and source revisions.
+2. Publication layer: Generated Markdown, locally stored assets and the Jekyll website.
+3. Editorial layer: Human-maintained metadata, topics, tags and collections.
+This separation prevents automated synchronisation from overwriting editorial decisions.
+
+One important privacy consideration: revision snapshots can retain old content even after a Gist becomes private or is deleted. Since the repository is public, we should explicitly decide how to handle historical snapshots before enabling that feature.
+
+
+from pathlib import Path
+import textwrap, json, zipfile, shutil, os
+
+root = Path("/mnt/data/gist-archive-v2/gist")
+(root / "scripts").mkdir(parents=True, exist_ok=True)
+(root / "tests").mkdir(parents=True, exist_ok=True)
+(root / ".github/workflows").mkdir(parents=True, exist_ok=True)
+(root / "_data").mkdir(exist_ok=True)
+
+sync_code = r'''#!/usr/bin/env python3
+"""Reliable, revision-aware synchronisation of public GitHub Gists into Jekyll."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path, PurePosixPath
+from typing import Any
+from urllib.parse import urlparse
+
+import requests
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+GISTS_DIR = ROOT / "_gists"
+DATA_DIR = ROOT / "_data"
+ASSETS_DIR = ROOT / "assets" / "gists"
+HISTORY_DIR = ROOT / "_history"
+INDEX_PATH = DATA_DIR / "gists.json"
+MANIFEST_PATH = DATA_DIR / "sync-manifest.json"
+OVERRIDES_PATH = DATA_DIR / "overrides.yml"
+API = "https://api.github.com"
+DEFAULT_USERNAME = "ajeetkbhardwaj"
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif"}
+MARKDOWN_EXTENSIONS = {".md", ".markdown", ".mdown", ".mkd"}
+SESSION = requests.Session()
+SESSION.headers.update({
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "gist-archive-sync/2.0",
+})
+if os.getenv("GITHUB_TOKEN"):
+    SESSION.headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+
+
+def request(url: str, *, params: dict | None = None, binary: bool = False) -> Any:
+    """GET with bounded retries, rate-limit handling, and explicit timeouts."""
+    for attempt in range(6):
+        response = SESSION.get(url, params=params, timeout=(15, 90))
+        if response.status_code == 403 and response.headers.get("X-RateLimit-Remaining") == "0":
+            reset = int(response.headers.get("X-RateLimit-Reset", time.time() + 60))
+            time.sleep(max(1, min(reset - int(time.time()) + 2, 180)))
+            continue
+        if response.status_code in (429, 500, 502, 503, 504):
+            time.sleep(min(2 ** attempt, 30))
+            continue
+        response.raise_for_status()
+        return response.content if binary else response.json() if "json" in response.headers.get("content-type", "") else response.text
+    raise RuntimeError(f"GET failed after retries: {url}")
+
+
+def fetch_all_gists(username: str) -> list[dict]:
+    records: list[dict] = []
+    page = 1
+    while True:
+        batch = request(f"{API}/users/{username}/gists", params={"per_page": 100, "page": page})
+        if not isinstance(batch, list):
+            raise RuntimeError("GitHub Gists listing returned an unexpected response.")
+        records.extend(x for x in batch if x.get("public") is True)
+        print(f"Fetched listing page {page}: {len(batch)} records")
+        if len(batch) < 100:
+            break
+        page += 1
+    return records
+
+
+def fetch_full_gist(gist_id: str) -> dict:
+    gist = request(f"{API}/gists/{gist_id}")
+    if not isinstance(gist, dict) or gist.get("id") != gist_id or gist.get("public") is not True:
+        raise RuntimeError(f"Gist {gist_id} could not be verified as public.")
+    if not isinstance(gist.get("files"), dict) or not gist["files"]:
+        raise RuntimeError(f"Gist {gist_id} has no readable file inventory.")
+    return gist
+
+
+def load_overrides() -> dict:
+    raw = yaml.safe_load(OVERRIDES_PATH.read_text(encoding="utf-8")) if OVERRIDES_PATH.exists() else {}
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("_data/overrides.yml must be a mapping keyed by Gist ID.")
+    return raw
+
+
+def slugify(value: str) -> str:
+    value = re.sub(r"[^a-z0-9]+", "-", value.lower().strip()).strip("-")
+    return value or "untitled"
+
+
+def parse_date(value: str) -> dt.datetime:
+    parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.timezone.utc)
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def safe_name(filename: str) -> str:
+    # Gist filenames are untrusted path input. Never allow them to escape the asset directory.
+    name = PurePosixPath(filename.replace("\\", "/")).name
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip(".-")
+    return name or "download"
+
+
+def get_file_bytes(info: dict) -> bytes:
+    content = info.get("content")
+    if content is not None and not info.get("truncated", False):
+        return content.encode("utf-8")
+    raw_url = info.get("raw_url")
+    if not raw_url or urlparse(raw_url).scheme != "https":
+        raise RuntimeError(f"Missing safe HTTPS raw URL for {info.get('filename', 'file')}")
+    host = urlparse(raw_url).hostname or ""
+    if not (host == "gist.githubusercontent.com" or host.endswith(".githubusercontent.com")):
+        raise RuntimeError(f"Unexpected raw file host: {host}")
+    return request(raw_url, binary=True)
+
+
+def infer_topics(description: str, filenames: list[str]) -> list[str]:
+    text = (description + " " + " ".join(filenames)).lower()
+    rules = {
+        "artificial-intelligence": ("llm", "language model", "rag", "embedding", "agent", "neural", "machine learning", "ai"),
+        "mathematics": ("math", "theorem", "equation", "calculus", "geometry", "statistics", "linear algebra"),
+        "scientific-computing": ("numerical", "simulation", "scientific computing", "pde", "solver"),
+        "data-engineering": ("database", "redis", "etl", "pipeline", "data engineering"),
+        "systems": ("operating system", "distributed", "kernel", "network", "docker", "system"),
+    }
+    topics = [slug for slug, words in rules.items() if any(w in text for w in words)]
+    if any(Path(n).suffix.lower() in {".py", ".c", ".h", ".cpp", ".cc", ".js", ".ts", ".rs", ".go", ".java"} for n in filenames):
+        topics.append("programming")
+    return sorted(set(topics or ["research"]))
+
+
+def yaml_frontmatter(metadata: dict) -> str:
+    return "---\n" + yaml.safe_dump(metadata, allow_unicode=True, sort_keys=False, width=1000) + "---\n\n"
+
+
+def fence_for(content: str) -> str:
+    runs = re.findall(r"`+", content)
+    return "`" * max(3, max(map(len, runs), default=0) + 1)
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_bytes(data)
+    temp.replace(path)
+
+
+def archive_revision(gist_id: str, gist: dict, rendered: str, file_hashes: dict) -> dict:
+    """Store immutable JSON snapshots only when the content hash changes."""
+    digest = sha256(json.dumps(file_hashes, sort_keys=True).encode())
+    history_dir = HISTORY_DIR / gist_id
+    history_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_path = history_dir / f"{gist['updated_at'].replace(':', '').replace('-', '')}-{digest[:12]}.json"
+    if not snapshot_path.exists():
+        snapshot = {
+            "gist_id": gist_id,
+            "revision_hash": digest,
+            "created_at": gist.get("created_at"),
+            "updated_at": gist.get("updated_at"),
+            "description": gist.get("description") or "",
+            "html_url": gist.get("html_url"),
+            "files": {
+                name: {
+                    "sha256": file_hashes[name],
+                    "filename": name,
+                    "content": rendered_files[name].decode("utf-8", errors="replace")
+                    if name in rendered_files and Path(name).suffix.lower() not in IMAGE_EXTENSIONS else None,
+                    "asset_path": asset_paths.get(name),
+                } for name in file_hashes
+            },
+        }
+        write_atomic(snapshot_path, (json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n").encode())
+    return {"hash": digest, "path": str(snapshot_path.relative_to(ROOT)), "updated_at": gist["updated_at"]}
+
+
+def render_files(gist_id: str, files: dict[str, dict]) -> tuple[str, dict, dict, dict]:
+    """Render each Markdown file independently; keep binary images as local assets."""
+    global rendered_files, asset_paths
+    rendered_files, asset_paths = {}, {}
+    hashes: dict[str, str] = {}
+    file_meta: dict[str, dict] = {}
+    for filename, info in sorted(files.items(), key=lambda x: x[0].casefold()):
+        payload = get_file_bytes(info)
+        hashes[filename] = sha256(payload)
+        rendered_files[filename] = payload
+        ext = Path(filename).suffix.lower()
+        if ext in IMAGE_EXTENSIONS:
+            local_name = safe_name(filename)
+            rel = f"/gist/assets/gists/{gist_id}/{local_name}"
+            asset_paths[filename] = rel
+            write_atomic(ROOT / "assets" / "gists" / gist_id / local_name, payload)
+        file_meta[filename] = {
+            "filename": filename,
+            "language": info.get("language") or ext.lstrip(".") or "text",
+            "size": len(payload),
+            "sha256": hashes[filename],
+            "is_image": ext in IMAGE_EXTENSIONS,
+            "raw_url": info.get("raw_url"),
+            "asset_url": asset_paths.get(filename),
+        }
+
+    sections = []
+    for index, (filename, info) in enumerate(sorted(files.items(), key=lambda x: x[0].casefold()), 1):
+        ext = Path(filename).suffix.lower()
+        anchor = f"file-{index}-{slugify(filename)}"
+        sections.append(f'<section class="gist-file" id="{anchor}">')
+        sections.append(f'<h2>{filename.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</h2>')
+        if ext in IMAGE_EXTENSIONS:
+            sections.append(f'<p><a href="{{{{ site.baseurl }}}}{asset_paths[filename].removeprefix("/gist")}">Open original image</a></p>')
+            sections.append(f'<img class="gist-image" src="{{{{ site.baseurl }}}}{asset_paths[filename].removeprefix("/gist")}" alt="{filename.replace(chr(34), "&quot;")}">')
+        else:
+            text = rendered_files[filename].decode("utf-8", errors="replace")
+            if ext in MARKDOWN_EXTENSIONS:
+                # Rewrite relative image references only when that image is another file in this Gist.
+                for image_name, image_url in asset_paths.items():
+                    escaped = re.escape(image_name)
+                    text = re.sub(r'(!\[[^\]]*\]\()' + escaped + r'(\))', lambda m: m.group(1) + "{{ site.baseurl }}" + image_url.removeprefix("/gist") + m.group(2), text)
+                sections.append(text.rstrip())
+            else:
+                language = re.sub(r"[^a-zA-Z0-9_+-]", "", info.get("language") or ext.lstrip(".") or "text")
+                fence = fence_for(text)
+                sections.append(f"{fence}{language}\n{text.rstrip()}\n{fence}")
+        raw_url = info.get("raw_url")
+        if raw_url:
+            sections.append(f'<p class="file-source"><a href="{raw_url}" target="_blank" rel="noopener">View raw file ↗</a></p>')
+        sections.append("</section>")
+    body = "\n\n".join(sections) + "\n"
+    return body, hashes, file_meta, asset_paths.copy()
+
+
+def sync_one(listing_item: dict, overrides: dict) -> tuple[dict, dict]:
+    gist_id = listing_item["id"]
+    gist = fetch_full_gist(gist_id)
+    filenames = sorted(gist["files"])
+    override = overrides.get(gist_id, {}) or {}
+    if not isinstance(override, dict):
+        raise ValueError(f"Override for {gist_id} must be a mapping.")
+    description = (gist.get("description") or "").strip()
+    first_title = Path(filenames[0]).stem.replace("-", " ").replace("_", " ").title()
+    title = str(override.get("title") or description or first_title or f"Gist {gist_id[:8]}")
+    summary = str(override.get("summary") or description or f"{len(filenames)} file(s): {', '.join(filenames[:4])}")
+    topics = override.get("topics") or infer_topics(description, filenames)
+    tags = override.get("tags") or []
+    collections = override.get("collections") or []
+    for field, value in (("topics", topics), ("tags", tags), ("collections", collections)):
+        if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+            raise ValueError(f"{gist_id}: {field} must be a list of strings.")
+
+    body, file_hashes, file_meta, local_assets = render_files(gist_id, gist["files"])
+    revision = archive_revision(gist_id, gist, body, file_hashes)
+    slug = f"{slugify(title)[:55].strip('-') or 'gist'}-{gist_id[:8]}"
+    metadata = {
+        "layout": "gist", "title": title, "summary": summary,
+        "date": parse_date(gist["created_at"]).strftime("%Y-%m-%d %H:%M:%S %z"),
+        "updated": parse_date(gist["updated_at"]).strftime("%Y-%m-%d"),
+        "gist_id": gist_id, "html_url": gist["html_url"],
+        "topics": topics, "tags": tags, "collections": collections,
+        "featured": bool(override.get("featured", False)),
+        "files_count": len(filenames), "filenames": filenames,
+        "file_details": list(file_meta.values()),
+        "revision_hash": revision["hash"], "revision_path": revision["path"],
+        "revision_updated_at": revision["updated_at"],
+        "render_with_liquid": True,
+    }
+    destination = GISTS_DIR / f"{slug}.md"
+    write_atomic(destination, (yaml_frontmatter(metadata) + body).encode("utf-8"))
+    record = {
+        "id": gist_id, "title": title, "summary": summary,
+        "date": parse_date(gist["created_at"]).date().isoformat(),
+        "updated": parse_date(gist["updated_at"]).date().isoformat(),
+        "url": f"/gist/{slug}/", "html_url": gist["html_url"],
+        "topics": topics, "tags": tags, "collections": collections,
+        "filenames": filenames, "featured": bool(override.get("featured", False)),
+        "files_count": len(filenames), "revision_hash": revision["hash"],
+        "revision_path": revision["path"], "public": True,
+    }
+    return record, {"id": gist_id, "file_hashes": file_hashes, "revision": revision, "files": file_meta}
+
+
+def validate_overrides(overrides: dict, known_ids: set[str]) -> list[str]:
+    warnings = []
+    unknown = sorted(set(overrides) - known_ids)
+    if unknown:
+        warnings.append("Overrides reference Gist IDs not currently public: " + ", ".join(unknown))
+    return warnings
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--username", default=DEFAULT_USERNAME)
+    parser.add_argument("--dry-run", action="store_true", help="List public Gists without downloading content.")
+    parser.add_argument("--check", action="store_true", help="Verify generated index and documents without writing.")
+    args = parser.parse_args()
+
+    listing = fetch_all_gists(args.username)
+    print(f"Discovered {len(listing)} public Gists for {args.username}.")
+    if args.dry_run:
+        for item in listing:
+            print(f"{item['id']}  {item.get('description') or ', '.join(item.get('files', {}))}")
+        return 0
+
+    overrides = load_overrides()
+    known_ids = {x["id"] for x in listing}
+    for warning in validate_overrides(overrides, known_ids):
+        print("WARNING:", warning, file=sys.stderr)
+
+    if args.check:
+        if not INDEX_PATH.exists():
+            print("Missing generated index.", file=sys.stderr)
+            return 1
+        records = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+        indexed = {x["id"] for x in records}
+        if indexed != known_ids:
+            print(f"Index mismatch: {len(known_ids - indexed)} missing, {len(indexed - known_ids)} stale.", file=sys.stderr)
+            return 1
+        return 0
+
+    GISTS_DIR.mkdir(parents=True, exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    records, manifest_entries, errors = [], [], []
+    for number, item in enumerate(listing, 1):
+        try:
+            record, manifest = sync_one(item, overrides)
+            records.append(record)
+            manifest_entries.append(manifest)
+            print(f"[{number}/{len(listing)}] Verified {item['id']} — {record['title']}")
+        except Exception as exc:
+            errors.append(f"{item.get('id')}: {exc}")
+            print(f"ERROR {errors[-1]}", file=sys.stderr)
+
+    # Fail closed: preserve the previous index and do not prune when any Gist failed.
+    if errors:
+        print(f"Sync aborted: {len(errors)} Gist(s) failed verification/download. No index update or pruning.", file=sys.stderr)
+        return 1
+
+    records.sort(key=lambda x: (x["date"], x["id"]), reverse=True)
+    write_atomic(INDEX_PATH, (json.dumps(records, ensure_ascii=False, indent=2) + "\n").encode())
+    manifest = {
+        "schema_version": 2,
+        "username": args.username,
+        "synced_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "public_gists": len(records),
+        "records": manifest_entries,
+    }
+    write_atomic(MANIFEST_PATH, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode())
+
+    # Prune only after a complete, successful inventory and content verification.
+    for path in GISTS_DIR.glob("*.md"):
+        try:
+            text = path.read_text(encoding="utf-8")
+            front = text.split("---", 2)[1]
+            metadata = yaml.safe_load(front) or {}
+            if metadata.get("gist_id") and metadata["gist_id"] not in known_ids:
+                path.unlink()
+                print(f"Pruned non-public/deleted Gist {metadata['gist_id']}")
+        except Exception as exc:
+            print(f"WARNING: Could not inspect {path}: {exc}", file=sys.stderr)
+
+    print(f"Published index for {len(records)} Gists. Immutable snapshots: {sum(1 for _ in HISTORY_DIR.glob('*/*.json'))}.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+(root / "scripts/sync_gists.py").write_text(sync_code)
+
+(root / "_config.yml").write_text(r'''title: "Gist Archive"
+description: "A personal library of code, research, notes and experiments."
+url: "https://ajeetkbhardwaj.github.io"
+baseurl: "/gist"
+repository: "ajeetkbhardwaj/gist"
+github_username: "ajeetkbhardwaj"
+timezone: Asia/Kolkata
+
+markdown: kramdown
+highlighter: rouge
+permalink: pretty
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+  math_engine: mathjax
+  parse_block_html: true
+
+collections:
+  gists:
+    output: true
+    permalink: /:name/
+
+defaults:
+  - scope:
+      path: ""
+      type: "gists"
+    values:
+      layout: gist
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+exclude:
+  - scripts
+  - tests
+  - _history
+  - requirements.txt
+  - Gemfile
+  - Gemfile.lock
+  - README.md
+  - LICENSE
+  - vendor
+  - .github
+  - .gitignore
+  - .pytest_cache
+  - __pycache__
+''')
+
+(root / ".gitignore").write_text(r'''_site/
+.sass-cache/
+.jekyll-cache/
+.jekyll-metadata
+.bundle/
+vendor/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.env
+.DS_Store
+''')
+
+(root / "requirements.txt").write_text("requests>=2.31,<3\nPyYAML>=6.0,<7\npytest>=8,<9\n")
+
+(root / "_data/overrides.yml").write_text(r'''# Curate entries by their immutable GitHub Gist ID.
+# Generated files in _gists/ are disposable; this file is the editorial source.
+#
+# 0123456789abcdef0123456789abcdef:
+#   title: "A clear, human-readable title"
+#   summary: "Explain the problem, approach, and why this note matters."
+#   topics: [artificial-intelligence, scientific-computing]
+#   tags: [Python, RAG, local-first]
+#   collections: [local-ai-systems]
+#   featured: true
+''')
+
+(root / "_data/sync-manifest.json").write_text('{\n  "schema_version": 2,\n  "username": "ajeetkbhardwaj",\n  "public_gists": 0,\n  "records": []\n}\n')
+(root / "_data/gists.json").write_text("[]\n")
+
+(root / "_layouts/gist.html").write_text(r'''---
+layout: default
+---
+<article class="article">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{{ '/' | relative_url }}">Home</a><span>/</span>
+    <a href="{{ '/archive/' | relative_url }}">Archive</a><span>/</span>
+    <span>{{ page.title | escape }}</span>
+  </nav>
+  <header class="article-header">
+    <p class="eyebrow">
+      {% for topic in page.topics %}
+        {% assign topic_data = site.data.topics | where: "slug", topic | first %}
+        {% if topic_data %}<a href="{{ '/topics/' | relative_url }}#{{ topic }}">{{ topic_data.name }}</a>{% else %}{{ topic | replace: "-", " " | escape }}{% endif %}
+        {% unless forloop.last %} · {% endunless %}
+      {% endfor %}
+    </p>
+    <h1>{{ page.title | escape }}</h1>
+    {% if page.summary %}<p class="article-summary">{{ page.summary | escape }}</p>{% endif %}
+    <div class="post-meta">
+      <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%-d %B %Y" }}</time>
+      {% if page.updated %}<span>Updated {{ page.updated | date: "%-d %B %Y" }}</span>{% endif %}
+      <span>{{ page.files_count }} files</span>
+      {% if page.revision_updated_at %}<span>Source revision {{ page.revision_updated_at | date: "%-d %b %Y" }}</span>{% endif %}
+    </div>
+    {% if page.tags.size > 0 %}<div class="tag-list">{% for tag in page.tags %}<span class="tag">{{ tag | escape }}</span>{% endfor %}</div>{% endif %}
+  </header>
+
+  <div class="article-tools">
+    <a class="text-link" href="{{ page.html_url }}" target="_blank" rel="noopener">View original Gist ↗</a>
+    <span class="muted">Gist ID: <code>{{ page.gist_id }}</code></span>
+  </div>
+
+  {% if page.filenames.size > 1 %}
+  <nav class="file-index" aria-label="Files in this Gist">
+    <strong>Files in this Gist</strong>
+    <ol>{% for file in page.file_details %}
+      <li><a href="#file-{{ forloop.index }}-{{ file.filename | slugify }}">{{ file.filename | escape }}</a>
+        <span class="muted">{{ file.language | escape }} · {{ file.size | divided_by: 1024.0 | round: 1 }} KB</span>
+      </li>
+    {% endfor %}</ol>
+  </nav>
+  {% endif %}
+
+  <div class="article-content">{{ content }}</div>
+
+  <aside class="source-note">
+    This page is synchronised from a public GitHub Gist. The original Gist remains the source of truth.
+    <a href="{{ page.html_url }}" target="_blank" rel="noopener">Open on GitHub</a>.
+    {% if page.revision_path %}<span>Snapshot: <code>{{ page.revision_hash | slice: 0, 12 }}</code></span>{% endif %}
+  </aside>
+
+  {% assign related = site.gists | where_exp: "item", "item.gist_id != page.gist_id" %}
+  {% assign shown = 0 %}
+  <section class="related">
+    <h2>Related entries</h2>
+    <ul>
+    {% for item in related %}
+      {% assign shared = false %}
+      {% for topic in page.topics %}{% if item.topics contains topic %}{% assign shared = true %}{% endif %}{% endfor %}
+      {% if shared and shown < 5 %}
+        <li><a href="{{ item.url | relative_url }}">{{ item.title | escape }}</a><span>{{ item.date | date: "%d %b %Y" }}</span></li>
+        {% assign shown = shown | plus: 1 %}
+      {% endif %}
+    {% endfor %}
+    </ul>
+  </section>
+</article>
+''')
+
+# Add local asset styles.
+css = root / "assets/css/main.css"
+existing = css.read_text()
+existing += r'''
+
+/* Gist archive v2: multi-file navigation and local image assets */
+.file-index {
+  margin: 2rem 0;
+  padding: 1.1rem 1.3rem;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 8px;
+  background: var(--surface, #fafafa);
+}
+.file-index ol { margin: .7rem 0 0; padding-left: 1.4rem; }
+.file-index li { margin: .35rem 0; }
+.file-index li .muted { margin-left: .5rem; font-size: .82em; }
+.gist-file { margin: 2.5rem 0; scroll-margin-top: 2rem; }
+.gist-file > h2 { padding-bottom: .45rem; border-bottom: 1px solid var(--line, #ddd); }
+.gist-image { display: block; max-width: 100%; height: auto; margin: 1rem auto; border-radius: 6px; }
+.file-source { font-size: .85rem; margin-top: .75rem; }
+.article-content pre { overflow-x: auto; }
+.article-content img { max-width: 100%; height: auto; }
+'''
+css.write_text(existing)
+
+# Update search index to include richer metadata and make it a Jekyll generated endpoint.
+(root / "search.json").write_text(r'''---
+layout: null
+---
+[
+{% for gist in site.gists %}
+  {
+    "id": {{ gist.gist_id | jsonify }},
+    "title": {{ gist.title | jsonify }},
+    "summary": {{ gist.summary | jsonify }},
+    "url": {{ gist.url | relative_url | jsonify }},
+    "date": {{ gist.date | date: "%Y-%m-%d" | jsonify }},
+    "topics": {{ gist.topics | jsonify }},
+    "tags": {{ gist.tags | jsonify }},
+    "files": {{ gist.filenames | jsonify }}
+  }{% unless forloop.last %},{% endunless %}
+{% endfor %}
+]
+''')
+
+# Add a metadata curation guide and history policy.
+(root / "CURATION.md").write_text(r'''# Editorial curation workflow
+
+GitHub Gists remain the source of truth for file contents. `_data/overrides.yml` is the editorial source of truth for how entries are presented.
+
+## 1. Find the Gist ID
+
+Open the original Gist. Its URL has the form `https://gist.github.com/USERNAME/GIST_ID`. Use that ID as the YAML key.
+
+## 2. Add or update an override
+
+```yaml
+<gist-id>:
+  title: "A useful title that explains the subject"
+  summary: "Two sentences: the context, and what a reader will learn or reuse."
+  topics:
+    - artificial-intelligence
+    - scientific-computing
+  tags:
+    - Python
+    - numerical-methods
+  collections:
+    - local-ai-systems
+  featured: false
+```
+
+Supported fields: `title`, `summary`, `topics`, `tags`, `collections`, `featured`.
+
+- `topics` must use slugs declared in `_data/topics.yml`.
+- `collections` must use slugs declared in `_data/collections.yml`.
+- Use tags for precise technologies, methods, libraries, and concepts.
+- Prefer a concise, explanatory title over copying a filename.
+- Keep summaries factual; do not imply a Gist contains material it does not contain.
+
+## 3. Validate before publishing
+
+```bash
+python scripts/validate_archive.py
+python -m pytest -q
+python scripts/sync_gists.py --username ajeetkbhardwaj
+```
+
+Unknown Gist IDs in overrides are warnings (for example, a Gist may have become private). Invalid topics/collections and malformed fields are errors.
+
+## Revision and deletion policy
+
+Every successful sync computes per-file SHA-256 hashes. A new immutable JSON snapshot is written under `_history/<gist-id>/` only when file content changes. Snapshots are retained in Git history and are excluded from the public Jekyll site by default. This keeps revision data available for audits without accidentally publishing a second, unreviewed copy of old content.
+
+The live article always represents the latest verified public revision. A Gist that becomes private or disappears from the public listing is removed from the live archive only after a complete successful sync. Historical snapshots are retained locally in the repository; review them before deciding whether they should remain in a public repository.
+''')
+
+(root / "scripts/validate_archive.py").write_text(r'''#!/usr/bin/env python3
+"""Validate editorial metadata and generated archive invariants."""
+from __future__ import annotations
+import json
+import re
+from pathlib import Path
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "_data"
+
+def load_yaml(path):
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+def main():
+    errors = []
+    topics = {x["slug"] for x in load_yaml(DATA / "topics.yml")}
+    collections = {x["slug"] for x in load_yaml(DATA / "collections.yml")}
+    overrides = load_yaml(DATA / "overrides.yml")
+    if not isinstance(overrides, dict):
+        errors.append("overrides.yml must contain a mapping")
+        overrides = {}
+    for gid, item in overrides.items():
+        if not isinstance(item, dict):
+            errors.append(f"{gid}: override must be a mapping")
+            continue
+        for field in ("topics", "tags", "collections"):
+            value = item.get(field, [])
+            if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+                errors.append(f"{gid}: {field} must be a list of strings")
+        for topic in item.get("topics", []):
+            if topic not in topics:
+                errors.append(f"{gid}: unknown topic '{topic}'")
+        for collection in item.get("collections", []):
+            if collection not in collections:
+                errors.append(f"{gid}: unknown collection '{collection}'")
+        if "featured" in item and not isinstance(item["featured"], bool):
+            errors.append(f"{gid}: featured must be true or false")
+
+    index_path = DATA / "gists.json"
+    if index_path.exists():
+        try:
+            records = json.loads(index_path.read_text(encoding="utf-8"))
+            ids = [r["id"] for r in records]
+            if len(ids) != len(set(ids)):
+                errors.append("gists.json contains duplicate Gist IDs")
+            for record in records:
+                if not re.fullmatch(r"[0-9a-f]+", record["id"]):
+                    errors.append(f"Invalid Gist ID: {record['id']}")
+                if not record.get("url", "").startswith("/gist/"):
+                    errors.append(f"{record['id']}: URL must begin /gist/")
+        except Exception as exc:
+            errors.append(f"Could not parse gists.json: {exc}")
+
+    if errors:
+        print("\\n".join("ERROR: " + e for e in errors))
+        return 1
+    print("Archive metadata validation passed.")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+''')
+
+# Basic deterministic tests for helpers and safety invariants.
+(root / "tests/test_sync.py").write_text(r'''import importlib.util
+from pathlib import Path
+import sys
+
+SCRIPT = Path(__file__).parents[1] / "scripts" / "sync_gists.py"
+spec = importlib.util.spec_from_file_location("sync_gists", SCRIPT)
+sync = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = sync
+spec.loader.exec_module(sync)
+
+def test_slugify_is_stable():
+    assert sync.slugify("Hello, World!") == "hello-world"
+
+def test_safe_name_prevents_path_traversal():
+    assert sync.safe_name("../../secret.png") == "secret.png"
+
+def test_fence_is_longer_than_existing_backticks():
+    assert sync.fence_for("```python\\nprint('x')\\n```") == "````"
+
+def test_hash_is_sha256():
+    assert len(sync.sha256(b"gist")) == 64
+
+def test_topic_inference_has_programming():
+    assert "programming" in sync.infer_topics("A utility", ["script.py"])
+
+def test_revision_hash_changes_when_file_changes():
+    a = sync.sha256(b"one")
+    b = sync.sha256(b"two")
+    assert a != b
+''')
+
+# Workflow: sync -> validate -> test -> build -> deploy; use latest checked-out commit.
+(root / ".github/workflows/pages.yml").write_text(r'''name: Sync and deploy Gist Archive
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gist-archive-pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Validate editorial metadata
+        run: python scripts/validate_archive.py
+
+      - name: Run synchronisation tests
+        run: python -m pytest -q
+
+      - name: Synchronise and verify all public Gists
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/sync_gists.py --username ajeetkbhardwaj
+
+      - name: Validate generated archive
+        run: |
+          python scripts/validate_archive.py
+          python scripts/sync_gists.py --username ajeetkbhardwaj --check
+
+      - name: Commit generated archive and revision snapshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add _gists _data/gists.json _data/sync-manifest.json assets/gists _history
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: synchronise public Gists"
+            git push origin HEAD:main
+          fi
+
+      - name: Refresh checkout after sync commit
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Build site
+        run: bundle exec jekyll build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+''')
+
+(root / "README.md").write_text(r'''# Gist Archive
+
+A static, searchable publication and research archive for public GitHub Gists.
+
+**Site:** https://ajeetkbhardwaj.github.io/gist/  
+**Source repository:** https://github.com/ajeetkbhardwaj/gist
+
+## Design principles
+
+1. **GitHub Gists are canonical.** The archive never edits the source Gist.
+2. **Fail closed.** If any Gist cannot be verified or downloaded, the run fails before replacing the published index or pruning entries.
+3. **Revision-aware.** Per-file SHA-256 hashes detect content changes; immutable JSON snapshots are retained in `_history/`.
+4. **Multi-file aware.** Every Gist file gets its own section and a navigable file index. Markdown is rendered as Markdown; code remains code; images are stored locally.
+5. **Curated, not manually generated.** `_data/overrides.yml` is the editorial layer; `_gists/` and generated indexes are machine-owned.
+6. **Static and low-cost.** Python sync + Jekyll + GitHub Actions + GitHub Pages; no database or server.
+
+## Local setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+bundle install
+```
+
+Sync and validate:
+
+```bash
+python scripts/validate_archive.py
+python -m pytest -q
+GITHUB_TOKEN=YOUR_TOKEN python scripts/sync_gists.py --username ajeetkbhardwaj
+```
+
+`GITHUB_TOKEN` is optional for local runs but recommended for API rate limits. Never commit it.
+
+Useful commands:
+
+```bash
+python scripts/sync_gists.py --dry-run
+python scripts/sync_gists.py --username ajeetkbhardwaj
+python scripts/sync_gists.py --username ajeetkbhardwaj --check
+python scripts/validate_archive.py
+python -m pytest -q
+bundle exec jekyll serve
+```
+
+## Editorial workflow
+
+Read [CURATION.md](CURATION.md). Add metadata by Gist ID to `_data/overrides.yml`; never edit generated `_gists/*.md` files.
+
+## Revision model
+
+`_data/sync-manifest.json` records the latest sync and each file's hash. When a Gist's file contents change, a snapshot is written to `_history/<gist-id>/`. Snapshots are excluded from Jekyll output. Git commits also provide repository-level history.
+
+## Images and files
+
+Images are downloaded to `assets/gists/<gist-id>/` and relative Markdown image references are rewritten to local paths. This makes the published archive resilient to upstream raw-image URL changes. Non-Markdown text files are syntax-highlighted code blocks; Markdown files are rendered independently under their own file headings.
+
+## Publishing
+
+1. Push the project to the `main` branch of `ajeetkbhardwaj/gist`.
+2. In GitHub repository Settings → Pages, choose **GitHub Actions** as the build/deployment source.
+3. Ensure Actions are allowed to write repository contents and deploy Pages. The workflow uses the repository `GITHUB_TOKEN`.
+4. Run Actions → **Sync and deploy Gist Archive** → Run workflow for the first full sync.
+5. Inspect the Actions run and the deployed URL.
+
+The scheduled workflow runs daily. A failed sync does not publish a partial Gist inventory.
+
+## Important limitations and safeguards
+
+- The workflow intentionally imports **public Gists only**. Secret/private Gists are not part of this archive.
+- Every file is downloaded and hashed. Very large Gists can make the repository grow quickly; consider a size threshold or Git LFS only if this becomes material.
+- A revision snapshot is a historical copy of public content. Since the repository is public, historical copies remain public even if a Gist later becomes private. Review this policy before first deployment.
+- GitHub API limits apply. Do not use a personal access token with write permissions; read-only public access is sufficient.
+- The sync verifies current public visibility and content. It does not claim cryptographic provenance from GitHub; hashes provide change detection and integrity checks within this repository.
+''')
+
+# Add a status/manifest page to help readers understand archive provenance.
+(root / "status.md").write_text(r'''---
+layout: default
+title: Archive status
+permalink: /status/
+---
+# Archive status
+
+This archive is synchronised from public GitHub Gists.
+
+- **Source account:** [@ajeetkbhardwaj](https://github.com/ajeetkbhardwaj)
+- **Source repository:** [ajeetkbhardwaj/gist](https://github.com/ajeetkbhardwaj/gist)
+- **Sync manifest:** [`_data/sync-manifest.json`](https://github.com/ajeetkbhardwaj/gist/blob/main/_data/sync-manifest.json)
+
+The manifest records the last successful synchronisation, the public Gist count, file hashes, and revision snapshot paths. A failed run does not replace the published inventory.
+''')
+
+# Ensure generated source folders exist.
+(root / "_gists").mkdir(exist_ok=True)
+(root / "_history").mkdir(exist_ok=True)
+(root / "assets/gists").mkdir(parents=True, exist_ok=True)
+
+# Bundle project.
+out = Path("/mnt/data/gist-archive-v2-improved.zip")
+if out.exists():
+    out.unlink()
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for p in root.rglob("*"):
+        if p.is_file():
+            z.write(p, Path("gist") / p.relative_to(root))
+
+print(f"Created {out} ({out.stat().st_size:,} bytes) with {sum(1 for p in root.rglob('*') if p.is_file())} files.")

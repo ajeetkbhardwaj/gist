@@ -1,0 +1,22 @@
+---
+layout: null
+permalink: /feed.xml
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>{{ site.title | xml_escape }}</title>
+  <link>{{ site.url }}{{ site.baseurl }}/</link>
+  <description>{{ site.description | xml_escape }}</description>
+  {% assign entries = site.gists | sort: "date" | reverse %}
+  {% for gist in entries limit:30 %}
+  <item>
+    <title>{{ gist.title | xml_escape }}</title>
+    <link>{{ site.url }}{{ gist.url | relative_url }}</link>
+    <guid>{{ gist.html_url | xml_escape }}</guid>
+    <pubDate>{{ gist.date | date_to_rfc822 }}</pubDate>
+    <description>{{ gist.summary | xml_escape }}</description>
+  </item>
+  {% endfor %}
+</channel>
+</rss>

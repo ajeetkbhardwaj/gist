@@ -1,0 +1,53 @@
+title: "Gist Archive"
+description: "A personal library of code, research, notes and experiments."
+url: "https://ajeetkbhardwaj.github.io"
+baseurl: "/gist"
+repository: "ajeetkbhardwaj/gist"
+github_username: "ajeetkbhardwaj"
+
+markdown: kramdown
+highlighter: rouge
+permalink: pretty
+timezone: Asia/Kolkata
+
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+  math_engine: mathjax
+  parse_block_html: true
+
+collections:
+  gists:
+    output: true
+    permalink: /:name/
+
+defaults:
+  - scope:
+      path: ""
+      type: "gists"
+    values:
+      layout: "gist"
+  - scope:
+      path: ""
+    values:
+      layout: "default"
+
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+exclude:
+  - scripts
+  - tests
+  - _history
+  - requirements.txt
+  - Gemfile
+  - Gemfile.lock
+  - README.md
+  - CURATION.md
+  - LICENSE
+  - vendor
+  - .github
+  - .gitignore
+  - .pytest_cache
+  - __pycache__

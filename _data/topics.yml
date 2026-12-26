@@ -1,0 +1,24 @@
+- slug: artificial-intelligence
+  name: Artificial Intelligence
+  description: Machine learning, language models, agents and AI systems.
+- slug: mathematics
+  name: Mathematics
+  description: Applied mathematics, mathematical foundations and analysis.
+- slug: scientific-computing
+  name: Scientific Computing
+  description: Numerical methods, simulation and computational science.
+- slug: programming
+  name: Programming
+  description: Programming languages, libraries and implementation notes.
+- slug: data-engineering
+  name: Data Engineering
+  description: Data processing, databases, pipelines and information systems.
+- slug: systems
+  name: Systems
+  description: Operating systems, distributed systems and infrastructure.
+- slug: research
+  name: Research
+  description: Research notes, papers, experiments and technical investigations.
+- slug: tutorials
+  name: Tutorials
+  description: Explanations, walkthroughs and practical guides.

@@ -1,0 +1,16 @@
+<article class="entry">
+  <div class="entry-date">{{ include.gist.date | date: "%d %b %Y" }}</div>
+  <div class="entry-body">
+    <h3><a href="{{ include.gist.url | relative_url }}">{{ include.gist.title | escape }}</a></h3>
+    {% if include.gist.summary %}<p>{{ include.gist.summary | escape }}</p>{% endif %}
+    {% if include.gist.topics and include.gist.topics.size > 0 %}
+      <div class="tag-list">
+        {% for topic in include.gist.topics limit:3 %}
+          {% assign topic_data = site.data.topics | where: "slug", topic | first %}
+          <span class="tag">{% if topic_data %}{{ topic_data.name }}{% else %}{{ topic }}{% endif %}</span>
+        {% endfor %}
+        {% for tag in include.gist.tags limit:3 %}<span class="tag tag-light">{{ tag }}</span>{% endfor %}
+      </div>
+    {% endif %}
+  </div>
+</article>
